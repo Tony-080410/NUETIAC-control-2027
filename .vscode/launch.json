@@ -1,0 +1,39 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "stgdbtarget",
+            "request": "launch",
+            "name": "nailong_stm32_hal (DAPLink / OpenOCD)",
+            "cwd": "${workspaceFolder}",
+            "preLaunchTask": "build",
+            "program": "${workspaceFolder}/build/Debug/nailong_stm32_hal.elf",
+            "serverExe": "openocd",
+            "serverParameters": [
+                "-f",
+                "/usr/share/openocd/scripts/interface/cmsis-dap.cfg",
+                "-f",
+                "/usr/share/openocd/scripts/target/stm32f4x.cfg",
+                "-c",
+                "gdb_report_data_abort enable",
+                "-c",
+                "tcl_port 6666",
+                "-c",
+                "telnet_port 4444"
+            ],
+            "serverHost": "localhost",
+            "serverPort": "3333",
+            "serverCwd": "/usr/bin",
+            "runEntry": "main",
+            "openGdbConsole": false,
+            "imagesAndSymbols": [
+                {
+                    "imageFileName": "${workspaceFolder}/build/Debug/nailong_stm32_hal.elf",
+                    "imageOffset": "",
+                    "symbolFileName": "${workspaceFolder}/build/Debug/nailong_stm32_hal.elf",
+                    "symbolOffset": ""
+                }
+            ]
+        }
+    ]
+}

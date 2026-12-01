@@ -1,0 +1,12 @@
+build/
+mx.scratch
+
+*.o
+*.d
+*.elf
+*.bin
+*.hex
+*.map
+
+# 官方赛题文件
+*.docx

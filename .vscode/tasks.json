@@ -1,0 +1,36 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "build",
+            "type": "shell",
+            "command": "env -u LD_LIBRARY_PATH cmake --preset Debug && env -u LD_LIBRARY_PATH cmake --build build/Debug -j8",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": "$gcc"
+        },
+        {
+            "label": "flash",
+            "type": "shell",
+            "command": "env -u LD_LIBRARY_PATH openocd -f interface/cmsis-dap.cfg -f target/stm32f4x.cfg -c \"program build/Debug/nailong_stm32_hal.elf verify reset exit\"",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "build + flash",
+            "dependsOn": [
+                "build",
+                "flash"
+            ],
+            "dependsOrder": "sequence",
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": []
+        }
+    ]
+}
