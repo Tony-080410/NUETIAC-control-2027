@@ -1,12 +1,12 @@
 #include "board_hal.h"
 #include "uart_hal.h"
-#include "wit_c_sdk.h" // Device header
+#include "wit_c_sdk.h"           // Device header
 #include <stdarg.h>
 #include <stdio.h>
 
 extern UART_HandleTypeDef huart1;
 
-uint8_t Serial_TxPacket[9]; // 定义发送数据包数组，数据包格式：FF 01 02 03 04 05 06 07 08 09 FE
+uint8_t Serial_TxPacket[9];      // 定义发送数据包数组，数据包格式：FF 01 02 03 04 05 06 07 08 09 FE
 uint8_t Serial_RxPacket[9];      // 定义接收数据包数组,接受九个数据
 uint8_t Serial_RxFlag;           // 定义接收数据包标志位
 volatile uint32_t Serial_RxTick; // 最后一帧收完的时刻(HAL_GetTick 毫秒)
@@ -21,6 +21,7 @@ int code2[3] = {0, 0, 0};
 
 void Serial_Init(void) {
     GPIO_InitTypeDef gpio = {0};
+    /* 这里只做 Cube 的 MSP 没做对的两件事：PA10 上拉、开接收。*/
     __HAL_RCC_USART1_CLK_ENABLE();
     __HAL_RCC_GPIOA_CLK_ENABLE();
     gpio.Pin   = GPIO_PIN_9;
@@ -33,11 +34,7 @@ void Serial_Init(void) {
     gpio.Pin  = GPIO_PIN_10;
     gpio.Pull = GPIO_PULLUP;
     HAL_GPIO_Init(GPIOA, &gpio);
-    UART_HAL_Configure(&huart1, USART1, 9600);
-    HAL_NVIC_SetPriorityGrouping(NVIC_PRIORITYGROUP_2);
-    HAL_NVIC_SetPriority(USART1_IRQn, 0, 0);
     UART_HAL_ReceiveStart(&huart1);
-    HAL_NVIC_EnableIRQ(USART1_IRQn);
 }
 
 /**
@@ -47,7 +44,7 @@ void Serial_Init(void) {
  */
 void Serial_SendByte(uint8_t Byte) {
     UART_HAL_WriteData(&huart1, Byte); // 将字节数据写入数据寄存器，写入后USART自动生成时序波形
-    UART_HAL_WaitTxEmpty(&huart1); // 等待发送完成
+    UART_HAL_WaitTxEmpty(&huart1);     // 等待发送完成
     /*下次写入数据寄存器会自动清除发送完成标志位，故此循环后，无需清除标志位*/
 }
 
@@ -74,7 +71,7 @@ void Serial_SendString(char* String) {
     uint8_t i;
     for (i = 0; String[i] != '\0'; i++) // 遍历字符数组（字符串），遇到字符串结束标志位后停止
     {
-        Serial_SendByte(String[i]); // 依次调用Serial_SendByte发送每个字节数据
+        Serial_SendByte(String[i]);     // 依次调用Serial_SendByte发送每个字节数据
     }
 }
 

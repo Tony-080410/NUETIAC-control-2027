@@ -23,7 +23,6 @@ extern TIM_HandleTypeDef htim2;
 
 void PWM_Init(void) {
     GPIO_InitTypeDef gpio = {0};
-    TIM_OC_InitTypeDef oc = {0};
 
     __HAL_RCC_TIM2_CLK_ENABLE();
     __HAL_RCC_GPIOA_CLK_ENABLE();
@@ -34,27 +33,7 @@ void PWM_Init(void) {
     gpio.Alternate = GPIO_AF1_TIM2;
     HAL_GPIO_Init(GPIOA, &gpio);
 
-    htim2.Instance               = TIM2;
-    htim2.Init.Prescaler         = 84 - 1;
-    htim2.Init.CounterMode       = TIM_COUNTERMODE_UP;
-    htim2.Init.Period            = 20000 - 1;
-    htim2.Init.ClockDivision     = TIM_CLOCKDIVISION_DIV1;
-    htim2.Init.RepetitionCounter = 0;
-    htim2.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
-    if (HAL_TIM_PWM_Init(&htim2) != HAL_OK) {
-        Error_Handler();
-    }
-
-    oc.OCMode     = TIM_OCMODE_PWM1;
-    oc.Pulse      = 0;
-    oc.OCPolarity = TIM_OCPOLARITY_HIGH;
-    oc.OCFastMode = TIM_OCFAST_DISABLE;
-    if (HAL_TIM_PWM_ConfigChannel(&htim2, &oc, TIM_CHANNEL_2) != HAL_OK
-        || HAL_TIM_PWM_ConfigChannel(&htim2, &oc, TIM_CHANNEL_3) != HAL_OK
-        || HAL_TIM_PWM_ConfigChannel(&htim2, &oc, TIM_CHANNEL_4) != HAL_OK) {
-        Error_Handler();
-    }
-    /* SPL left CCR preload disabled. HAL PWM configuration enables it. */
+    /* HAL 的 ConfigChannel 会打开 CCR 预装载，这里关掉：写 CCR 立即生效 */
     __HAL_TIM_DISABLE_OCxPRELOAD(&htim2, TIM_CHANNEL_2);
     __HAL_TIM_DISABLE_OCxPRELOAD(&htim2, TIM_CHANNEL_3);
     __HAL_TIM_DISABLE_OCxPRELOAD(&htim2, TIM_CHANNEL_4);
@@ -63,8 +42,7 @@ void PWM_Init(void) {
     TIM_CCxChannelCmd(TIM2, TIM_CHANNEL_3, TIM_CCx_ENABLE);
     TIM_CCxChannelCmd(TIM2, TIM_CHANNEL_4, TIM_CCx_ENABLE);
 
-    HAL_NVIC_SetPriority(TIM2_IRQn, 1, 1);
-    HAL_NVIC_EnableIRQ(TIM2_IRQn);
+    /* Cube 没做的：启动计数、给三个通道初值、开更新中断 */
     /* Preserve the initial UG/UIF state: the original did not clear it here. */
     __HAL_TIM_ENABLE(&htim2);
     __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_2, 520);
@@ -180,7 +158,7 @@ void block_platform_set_slot(int pos) {
     if (pos == 0x01) {
         block_platform_set_angle(20.0f, 300);
     } else if (pos == 0x02) {
-        block_platform_set_angle(20.0f + 1190.0f, 300);
+        block_platform_set_angle(20.0f + 119.0f, 300);
     } else if (pos == 0x03) {
         block_platform_set_angle(20.0f + 119.0f + 117.0f, 300);
     }
