@@ -1045,7 +1045,7 @@ void arm_reset(void) {
 
     gripper_open();
     move_all(0.0f, 1000, 200, 0, 1000, 200, 68.4, 13);
-    block_platform_set_angle(20.0f, 300);
+    block_platform_set_angle(28.0f, 300);
     __HAL_UART_ENABLE_IT(&huart2, UART_IT_RXNE);
     __HAL_TIM_ENABLE(&htim5);
     while (1) {}
