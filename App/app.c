@@ -21,10 +21,10 @@
    注释符号约定：x 变小 = 物块在车体右侧（从外侧往内看）；y 变大 = 物块往地图内侧。
    原点接近各画面的几何中心（1920×1080 → 960,540；640×480 → 320,240），差值几像素是标定残差。
    换相机 / 换安装高度 / 换分辨率都必须重标这两组数。 */
-#define RING_CENTER_X   955.0f      /* 精定标 1920×1080 画面原点（像素） */
+#define RING_CENTER_X   955.0f     /* 精定标 1920×1080 画面原点（像素） */
 #define RING_CENTER_Y   519.0f
 #define RING_PX_TO_MM   0.29239766f
-#define COARSE_CENTER_X 316.0f      /* 粗定标 640×480 画面原点 */
+#define COARSE_CENTER_X 316.0f     /* 粗定标 640×480 画面原点 */
 #define COARSE_CENTER_Y 238.0f
 #define COARSE_PX_TO_MM 1.1805555f
 
@@ -34,20 +34,19 @@ float direct_y         = 0;
 float block_spacing_mm = 150;
 float x_origin         = 0;
 float y_origin         = 0;
-int task[12];                       // 组1/3=抓取顺序(颜色1~6) 组2/4=放置顺序(环号1~3)
-int slot_order[6];                  // 存储颜色信息
+int task[12];                      // 组1/3=抓取顺序(颜色1~6) 组2/4=放置顺序(环号1~3)
+int slot_order[6];                 // 存储颜色信息
 float angle = 0;
 
 void solve_block_offset(uint8_t task_choose, float distance, uint8_t color);
 void solve_ring_offset(uint8_t res_choice);
 uint8_t ring_of_color(uint8_t color);
 
-void place_ring(uint8_t ring_no);   // 色环位置放置物块
-void stack_block(uint8_t task);     // 码垛位置放置物块
-void pick_ring(uint8_t ring_no);    // 色环位置拿物块
+void place_ring(uint8_t ring_no);  // 色环位置放置物块
+void stack_block(uint8_t task);    // 码垛位置放置物块
+void pick_ring(uint8_t ring_no);   // 色环位置拿物块
 
-void turntable_align(uint8_t task); // 圆盘位置拿物块，识别就位
-void turntable_grab(uint8_t task);  // 圆盘位置拿物块，识别到物块静止，此时抓取
+void turntable_grab(uint8_t task); // 圆盘位置拿物块，识别到物块静止，此时抓取
 
 void wait_vision_reply(uint8_t message, uint16_t time);
 void arm_reset(void);
@@ -162,21 +161,12 @@ static uint8_t wait_block_position(uint8_t color) {
     }
 }
 
-/* 按抓取位调对应的一套臂姿：pos = 1/2/3 对应 p1/p2/p3 的夹取动作。
-   所以这里三个位置统一走 grab —— p1 不需要 align 预备位，它自己第一句就是张开+下探。 */
 /**
  * @brief    按抓取位调对应的臂姿并抓取
  * @param    pos ：位置号 1/2/3（= p1/p2/p3）
  * @retval   无
  */
-static void grab_at_position(uint8_t pos) {
-    if (pos == 0x01) {
-        turntable_grab(0x01);
-    } else {
-        turntable_align(pos); // p2/p3：先到预备位
-        turntable_grab(pos);  // 再抓
-    }
-}
+static void grab_at_position(uint8_t pos) { turntable_grab(pos); }
 
 /* 上电复位：夹爪张开 + 圆台回初始角。
    只做这两样 —— 升降和推杆不做自动复位：电流/碰撞判据没法在这台上稳定复现，
@@ -479,14 +469,14 @@ void app_run(void) {
     } // 至此第二次定标完成
 
     // 物块平台抓物块
-    move_all(-48.0f, 1000, 200, 60, 1000, 200, 66, 13);
+    move_all(-60.0f, 1000, 200, 60, 1000, 200, 66, 13);
     gripper_close();
     // 色换放置第一个
     place_ring(task[3]);
     block_platform_set_slot(0x02);
     delay_ms1((int)lift_control(33, 2000, 240));
     // 物块平台抓物块
-    move_all(-48.0f, 1000, 200, 60, 1000, 200, 66, 13);
+    move_all(-60.0f, 1000, 200, 60, 1000, 200, 66, 13);
     gripper_close();
 
     // 色环放置第二个
@@ -494,7 +484,7 @@ void app_run(void) {
     block_platform_set_slot(0x03);
     delay_ms1((int)lift_control(33, 2000, 240));
     // 物块平台抓物块
-    move_all(-48.0f, 1000, 200, 60, 2000, 200, 66, 13);
+    move_all(-60.0f, 1000, 200, 60, 1000, 200, 66, 13);
     gripper_close();
 
     // 色环放置第三个
@@ -510,7 +500,7 @@ void app_run(void) {
     pick_ring(task[5]);
     // 复位到识别的位置
     block_platform_set_slot(0x01);
-    move_all1(-120.0f, 1000, 200, 0, 1000, 200, 278, 13);
+    move_all1(-120.0f, 1000, 200, 0, 1000, 200, 200, 13);
     gripper_open();
     //*************************到下一个区域***************************//
     PID_move(-30, 0, 0, 300, -180, 1);   // 在粗加工区回退
@@ -550,7 +540,7 @@ void app_run(void) {
     } // 至此第二次定标完成
 
     // 物块平台抓物块
-    move_all(-48.0f, 1000, 200, 33, 1000, 200, 135, 13);
+    move_all(-60.0f, 1000, 200, 60, 1000, 200, 66, 13);
     gripper_close();
     // 色环放置第一个
     place_ring(task[3]);
@@ -558,7 +548,7 @@ void app_run(void) {
     delay_ms1((int)lift_control(33, 2000, 240));
 
     // 物块平台抓物块
-    move_all(-48.0f, 1000, 200, 33, 1000, 200, 135, 13);
+    move_all(-60.0f, 1000, 200, 60, 1000, 200, 66, 13);
     gripper_close();
     // 色环放置第二个
     place_ring(task[4]);
@@ -566,14 +556,14 @@ void app_run(void) {
     delay_ms1((int)lift_control(33, 2000, 240));
 
     // 物块平台抓物块
-    move_all(-48.0f, 1000, 200, 33, 2000, 200, 135, 13);
+    move_all(-60.0f, 1000, 200, 60, 1000, 200, 66, 13);
     gripper_close();
     // 放置第三个
     place_ring(task[5]);
 
     // 复位到识别的位置
     block_platform_set_slot(0x01);
-    move_all1(-120.0f, 1000, 200, 0, 1000, 200, 278, 13);
+    move_all1(-120.0f, 1000, 200, 0, 1000, 200, 200, 13);
     gripper_open();
     //*************************第五部分，回到圆盘**********************//
     PID_move(-30, 0, 0, 300, 90, 1); // 回退
@@ -590,7 +580,7 @@ void app_run(void) {
     //****************************调整(亮度等参数)****************************//
     __HAL_TIM_SET_COMPARE(&htim3, TIM_CHANNEL_1, 300);
     //********************第二部分，识别物块颜色，按照指定的顺序搬运**************************//
-    move_all1(40.0f, 1000, 200, 0, 2000, 200, 278, 13);
+    move_all1(40.0f, 1000, 200, 0, 2000, 200, 200, 13);
     // 第二批第一个颜色
     Serial_GetRxFlag();
     Serial_SendByte((uint8_t)(0x40 + task[6]));
@@ -604,23 +594,23 @@ void app_run(void) {
 
     // 1.圆台拿走第一个物块
     block_platform_set_slot(0x01);
-    align_car_to_turntable(278.0f); // 第二轮进原料区同样先对准料盘
+    align_car_to_turntable(200.0f); // 第二轮进原料区同样先对准料盘
     grab_at_position(wait_block_position((uint8_t)slot_order[0]));
 
     // 2.圆台拿走第二个物块
     block_platform_set_slot(0x02);
-    arm_to_recog(278.0f);
+    arm_to_recog(200.0f);
     grab_at_position(wait_block_position((uint8_t)slot_order[1]));
 
     // 3.圆台拿走第三个物块
     block_platform_set_slot(0x03);
-    arm_to_recog(278.0f);
+    arm_to_recog(200.0f);
     grab_at_position(wait_block_position((uint8_t)slot_order[2]));
 
     __HAL_TIM_SET_COMPARE(&htim3, TIM_CHANNEL_1, 0); // 关闭补光灯
     // 复位到识别的位置
     block_platform_set_slot(0x01);
-    move_all1(-120.0f, 1000, 200, 0, 1000, 200, 278, 13);
+    move_all1(-120.0f, 1000, 200, 0, 1000, 200, 200, 13);
     gripper_open();
     //***************************到下一个区域**************************//
     // 到粗加工区
@@ -663,20 +653,20 @@ void app_run(void) {
         }
     } // 至此第二次定标完成
     // 物块平台抓物块
-    move_all(-48.0f, 1000, 200, 33, 1000, 200, 135, 13);
+    move_all(-55.0f, 1000, 200, 66, 1000, 200, 66, 13);
     gripper_close();
     // 色环放置第一个
     place_ring(task[9]);
     block_platform_set_slot(0x02);
     delay_ms1((int)lift_control(33, 2000, 240));
-    move_all(-48.0f, 1000, 200, 33, 1000, 200, 135, 13); // 物块平台抓物块
+    move_all(-55.0f, 1000, 200, 60, 1000, 200, 66, 13); // 物块平台抓物块
     gripper_close();
 
     // 色环放置第二个
     place_ring(task[10]);
     block_platform_set_slot(0x03);
     delay_ms1((int)lift_control(33, 2000, 240));
-    move_all(-48.0f, 1000, 200, 33, 2000, 200, 135, 13); // 物块平台抓物块
+    move_all(-55.0f, 1000, 200, 60, 2000, 200, 66, 13); // 物块平台抓物块
     gripper_close();
 
     // 色环放置第二个
@@ -726,25 +716,29 @@ void app_run(void) {
             car_move_distance(direct_x, direct_y, 180, 150); // 至此第二次定标完成
         }
     }
-    move_all(-48.0f, 1000, 200, 33, 1000, 200, 135, 13);     // 物块平台抓物块
+    move_all(-60.0f, 1000, 200, 60, 1000, 200, 66, 13);      // 物块平台抓物块
     gripper_close();
+
     // 放置第一个
     stack_block(ring_of_color((uint8_t)task[6]));
     block_platform_set_slot(0x02);
     delay_ms1((int)lift_control(33, 2000, 240));
-    move_all(-48.0f, 1000, 200, 33, 1000, 200, 135, 13); // 物块平台抓物块
+    move_all(-90.0f, 1000, 200, 0, 1000, 200, 200, 13);
+    move_all(-60.0f, 1000, 200, 60, 1000, 200, 66, 13); // 物块平台抓物块
     gripper_close();
 
     // 放置第二个
     stack_block(ring_of_color((uint8_t)task[7]));
     block_platform_set_slot(0x03);
     delay_ms1((int)lift_control(33, 2000, 240));
-    move_all(-48.0f, 1000, 200, 33, 2000, 200, 135, 13); // 物块平台抓物块
+    move_all(-90.0f, 1000, 200, 0, 1000, 200, 164, 13);
+    move_all(-60.0f, 1000, 200, 60, 2000, 200, 66, 13); // 物块平台抓物块
     gripper_close();
 
     // 放置第三个
     stack_block(ring_of_color((uint8_t)task[8]));
     block_platform_set_slot(0x01);
+
     // 回到启停区
     PID_move(-30, 0, 0, 300, 90, 1);     // 回退
     car_move1(140, 220 + 650, 180, 180); // 从绿色出发
@@ -765,9 +759,10 @@ void app_run(void) {
  * @retval   无
  */
 void place_ring1(void) {
-    move_all(-48.0f, 1000, 200, 25, 1000, 200, 66, 13);
-    move_all(3.0f + 1.0f, 1000, 200, 25, 1000, 200, 236.0f, 13);
-    move_all(3.0f + 1.0f, 1000, 200, 132, 1000, 200, 236.0f, 13);
+    move_all(-60.0f, 1000, 200, 25, 1000, 200, 66, 13);
+    move_all(-120.0f, 1000, 200, 25, 1000, 200, 236.0f, 13);
+    move_all(3.0f + 3.0f, 1000, 200, 25, 1000, 200, 236.0f, 13);
+    move_all(3.0f + 3.0f, 1000, 200, 78, 1000, 200, 236.0f, 13);
 
     gripper_open();
 }
@@ -777,10 +772,10 @@ void place_ring1(void) {
  * @retval   无
  */
 void place_ring2(void) {
-    move_all(-48.0f, 1000, 200, 25, 1000, 200, 66, 13);
+    move_all(-60.0f, 1000, 200, 25, 1000, 200, 66, 13);
     move_all(-20.0f, 1000, 200, 25, 1000, 200, 200, 13);
-    move_all(-20.0f, 1000, 200, 25, 1000, 200, 200, 13);
-    move_all(-50.0f, 1000, 200, 132, 1000, 200, 200, 13);
+    move_all(-40.0f, 1000, 200, 25, 1000, 200, 200, 13);
+    move_all(-40.0f, 1000, 200, 78, 1000, 200, 200, 13);
     gripper_open();
 }
 
@@ -789,9 +784,9 @@ void place_ring2(void) {
  * @retval   无
  */
 void place_ring3(void) {
-    move_all(-48.0f, 1000, 200, 25, 1000, 200, 66, 13);
-    move_all(3.0f + 5.8f, 1000, 200, 25, 1000, 200, 150.0f + 1.4f, 13);
-    move_all(3.0f + 5.8f, 1000, 200, 132, 1000, 200, 150.0f + 1.4f, 13);
+    move_all(-60.0f, 1000, 200, 25, 1000, 200, 66, 13);
+    move_all(3.0f + 0.8f, 1000, 200, 25, 1000, 200, 164.0f - 1.4f, 13);
+    move_all(3.0f + 0.8f, 1000, 200, 78, 1000, 200, 164.0f - 1.4f, 13);
     gripper_open();
 }
 
@@ -817,21 +812,21 @@ void place_ring(uint8_t ring_no) {
  */
 void stack_block(uint8_t task) {
     if (task == 0x01) {
-        move_all(-48.0f, 1000, 200, 25, 1000, 200, 135, 13);
-        move_all(3.0f, 1000, 200, 25, 1000, 200, 236, 13);
-        move_all(3.0f, 1000, 200, 130 - 70, 1000, 200, 236, 13);
+        move_all(-60.0f, 1000, 200, 25, 1000, 200, 66, 13);
+        move_all(-60.0f, 1000, 200, 25, 1000, 200, 164, 13);
+        move_all(3.0f + 0.8f, 1000, 200, 13, 1000, 200, 164, 13);
         gripper_open();
     } else if (task == 0x02) {
-        move_all(-48.0f, 1000, 200, 25, 1000, 200, 135, 13);
-        move_all(-48.0f, 1000, 200, 25, 1000, 200, 180, 13);
-        move_all(-120.0f, 1000, 200, 25, 1000, 200, 278, 13);
-        move_all(-50.0f, 1000, 200, 130 - 70, 1000, 200, 278, 13);
+        move_all(-60.0f, 1000, 200, 25, 1000, 200, 66, 13);
+        move_all(-100.0f, 1000, 200, 25, 1000, 200, 200, 13);
+        move_all(-120.0f, 1000, 200, 25, 1000, 200, 200, 13);
+        move_all(-44.0f, 1000, 200, 14, 1000, 200, 200, 13);
         gripper_open();
     } else if (task == 0x03) {
-        move_all(-48.0f, 1000, 200, 25, 1000, 200, 135, 13);
-        move_all(-48.0f, 1000, 200, 25, 1000, 200, 180, 13);
-        move_all(-120.0f, 1000, 200, 25, 1000, 200, 317, 13);
-        move_all(3.0f, 1000, 200, 130 - 70, 1000, 200, 317, 13);
+        move_all(-60.0f, 1000, 200, 25, 1000, 200, 66, 13);
+        move_all(-100.0f, 1000, 200, 25, 1000, 200, 236, 13);
+        move_all(-120.0f, 1000, 200, 25, 1000, 200, 236, 13);
+        move_all(3.0f + 3.0f, 1000, 200, 15, 1000, 200, 236, 13);
         gripper_open();
     }
 }
@@ -841,11 +836,13 @@ void stack_block(uint8_t task) {
  * @retval   无
  */
 void pick_ring1(void) {
-    move_all(3.0f, 1000, 200, 130, 1000, 200, 236, 13);
+    move_all(3.0f, 1000, 200, 70, 1000, 200, 236, 13);
+    move_all(3.0f, 1000, 200, 85, 1000, 200, 236, 13);
     gripper_close();
-    move_all(-50.0f, 1000, 200, 50, 1000, 220, 236, 13);
-    move_all(-48.0f, 1000, 200, 25, 1000, 220, 135, 13);
-    move_all(-48.0f, 1000, 200, 33, 1000, 220, 135, 13);
+    move_all(-120.0f, 1000, 200, 25, 1000, 220, 236, 13);
+    move_all(-120.0f, 1000, 200, 25, 1000, 220, 90, 13);
+    move_all(-65.0f, 1000, 200, 25, 1000, 220, 66, 13);
+    move_all(-65.0f, 1000, 200, 60, 1000, 220, 66, 13);
     gripper_open();
 }
 
@@ -854,12 +851,14 @@ void pick_ring1(void) {
  * @retval   无
  */
 void pick_ring2(void) {
-    move_all(-10.0f, 1000, 200, 130, 1000, 200, 278, 13);
-    move_all(-50.0f, 1000, 200, 130, 1000, 200, 278, 13);
+    move_all(-60.0f, 1000, 200, 70, 1000, 200, 66, 13);
+    move_all(-60.0f, 1000, 200, 70, 1000, 200, 200, 13);
+    move_all(-40.0f, 1000, 200, 82, 1000, 200, 200, 13);
     gripper_close();
-    move_all(-50.0f, 1000, 200, 50, 1000, 220, 278, 13);
-    move_all(-48.0f, 1000, 200, 25, 1000, 220, 135, 13);
-    move_all(-48.0f, 1000, 200, 33, 1000, 220, 135, 13);
+    move_all(-120.0f, 1000, 200, 50, 1000, 220, 200, 13);
+    move_all(-120.0f, 1000, 200, 50, 1000, 220, 90, 13);
+    move_all(-65.0f, 1000, 200, 25, 1000, 220, 66, 13);
+    move_all(-65.0f, 1000, 200, 60, 1000, 220, 66, 13);
     gripper_open();
 }
 
@@ -868,12 +867,13 @@ void pick_ring2(void) {
  * @retval   无
  */
 void pick_ring3(void) {
-    move_all(3.0f, 1000, 200, 110, 1000, 200, 317, 13);
-    move_all(3.0f, 1000, 200, 130, 1000, 200, 317, 13);
+    move_all(3.0f, 1000, 200, 70, 1000, 200, 164, 13);
+    move_all(3.0f, 1000, 200, 82, 1000, 200, 164, 13);
     gripper_close();
-    move_all(8.0f, 1000, 200, 25, 1000, 220, 317, 13);
-    move_all(-48.0f, 1000, 200, 25, 1000, 220, 135, 13);
-    move_all(-48.0f, 1000, 200, 33, 1000, 220, 135, 13);
+    move_all(-120.0f, 1000, 200, 25, 1000, 220, 164, 13);
+    move_all(-120.0f, 1000, 200, 25, 1000, 220, 90, 13);
+    move_all(-65.0f, 1000, 200, 25, 1000, 220, 66, 13);
+    move_all(-65.0f, 1000, 200, 60, 1000, 220, 66, 13);
     gripper_open();
 }
 
@@ -893,45 +893,31 @@ void pick_ring(uint8_t ring_no) {
 }
 
 /**
- * @brief    圆盘抓取的预备位：张爪 + 抬到抓取位上方，不下探
- * @param    task ：位置号 1/2/3
- * @retval   无
- */
-void turntable_align(uint8_t task) {
-    if (task == 0x02) {
-        gripper_open();
-        move_all(60.0f, 1000, 200, 0, 2000, 220, 180, 13);
-    } else if (task == 0x03) {
-        gripper_open();
-        move_all(23.0f, 1000, 200, 0, 2000, 220, 220, 13);
-    }
-}
-
-/**
  * @brief    圆盘抓取：下探 → 夹 → 抬起搬走 → 松爪
- * @param    task ：位置号 1/2/3（p1 分支内嵌了原 turntable_pick 的整套动作）
+ * @param    task ：位置号 1/2/3
  * @retval   无
  */
 void turntable_grab(uint8_t task) {
     if (task == 0x01) {
         gripper_open();
-        move_all(-100.0f, 1000, 220, 100, 2000, 220, 200, 13);
+        move_all(-100.0f, 1000, 220, 90, 2000, 220, 200, 13);
         gripper_close();
-        move_all(-60.0f, 1000, 200, 50, 2000, 220, 66, 13);
-        delay_ms1(1000);
+        move_all(-60.0f, 1000, 200, 30, 2000, 220, 66, 13);
+        move_all(-65.0f, 1000, 200, 40, 2000, 220, 66, 13);
         gripper_open();
     } else if (task == 0x02) {
-        move_all(60.0f, 1000, 200, 70, 2000, 220, 180, 13);
+        gripper_open();
+        move_all(60.0f, 1000, 200, 0, 2000, 220, 180, 13);
+        move_all(60.0f, 1000, 200, 80, 2000, 220, 180, 13);
         gripper_close();
         move_all(40.0f, 1000, 200, 15, 2000, 220, 180, 13);
-        move_all(-48.0f, 1000, 200, 35, 2000, 220, 68, 13);
-        delay_ms1(1000);
+        move_all(-60.0f, 1000, 200, 35, 2000, 220, 66, 13);
         gripper_open();
     } else if (task == 0x03) {
+        gripper_open();
         move_all(63.0f, 1000, 200, 80, 2000, 220, 220, 13);
         gripper_close();
-        move_all(-28.0f, 1000, 200, 33, 2000, 220, 60, 13);
-        delay_ms1(1000);
+        move_all(-60.0f, 1000, 200, 40, 2000, 220, 66, 13);
         gripper_open();
     }
 }
