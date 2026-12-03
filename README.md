@@ -16,7 +16,7 @@ cmake --build build/Debug --target flash     # 接 ST-Link 时直接烧
 
 - CubeMX 生成的 `Core/Src/main.c` 只在 `USER CODE BEGIN 2` 里有一行 `app_run();`
 - F407ZG，HSE 8 MHz → 168 MHz；Debug `-O0`、Release `-Os`
-- 当前 Debug 镜像 FLASH ≈ 43.7 KB / RAM ≈ 4.5 KB，Release ≈ 28.8 KB
+- 当前 Debug 镜像 FLASH 59424 B ≈ 58.0 KB / RAM 4656 B ≈ 4.5 KB；Release 43232 B ≈ 42.2 KB
 
 ## 目录
 
@@ -87,7 +87,13 @@ move_all(target_pos, speed, accel, target_pos1, speed1, accel1, target, turntabl
 | 函数 | 区别 |
 |---|---|
 | `move_all(...)` | 三个动作一起下发，阻塞等 `max(平推时间, 升降时间, 圆台时间)`，返回这个毫秒数 |
-| `move_all1(...)` | 一模一样但**不等待**，发完立即返回（返回 0） |
+| `move_all1(...)` | 一模一样但**不等待**，发完立即返回；返回值同样是估算毫秒数（全工程没人接） |
+
+三条指令都是"发完就走"：`push_control`/`lift_control` 里调 `lift_move_delay()` 只算时间、
+内部的 `delay_ms1` 是注释掉的，`turntable_set_angle()` 的 `while(moving_flag)` 也是注释掉的。
+所以 `move_all` 末尾那句 `delay_ms1` 是唯一真在等的地方。`move_all1` 后面必须紧跟一个真阻塞的
+动作（`gripper_open`、`PID_move`、`car_move*`），否则下一条 `move_all` 会在臂还没到位时把它覆盖掉。
+想让它等就是 `delay_ms1(move_all1(...));`。
 
 | 底层函数 | 参数 | 说明 |
 |---|---|---|
@@ -102,9 +108,9 @@ move_all(target_pos, speed, accel, target_pos1, speed1, accel1, target, turntabl
 | `turntable_set_angle(float target, float time)` | 目标角(度) / 插值时长(ms) | 内部先 `-7.9` 补偿，`<25.8°` 一律夹到 25.8。**不阻塞**，靠 `move_all` 的 delay 兜 |
 | `gripper_set_angle(float target_abs, float time)` | 目标角(度) / 插值时长(ms) | 内部先 `-1.0` 补偿。**阻塞**，等 `moving_flag` 清零再返回 |
 | `gripper_open(void)` | — | `gripper_set_angle(60, 300)` |
-| `gripper_close(void)` | — | `gripper_set_angle(5, 1300)`，低于 18° 会顶住，别调 |
+| `gripper_close(void)` | — | `gripper_set_angle(8, 1300)`（2026-12-03 由 5 改成 8）。角度再往小调会顶住，别调 |
 | `block_platform_set_angle(float target_abs, float time)` | 目标角(度) / 插值时长(ms) | 270° 舵机，无补偿，不阻塞 |
-| `block_platform_set_slot(int pos)` | 1/2/3 | 三个料位：`20.0°` / `1210.0°` / `256.0°`，时长固定 300ms。**第二档的 1210 见下面"坑"** |
+| `block_platform_set_slot(int pos)` | 1/2/3 | 三个料位：`28.0°` / `147.0°` / `264.0°`（= 28 + 119、再 + 117），时长固定 300ms。2026-12-03 由 20/139/256 整体 +8° |
 
 角度是绝对角，插值走五次平滑曲线（`6t⁵-15t⁴+10t³`），20 ms 一步。
 舵机上电初值在 `PWM.c` 第 18~20 行：圆台 60.84°、夹爪 2.7°、平台 20.0°。
@@ -115,20 +121,25 @@ move_all(target_pos, speed, accel, target_pos1, speed1, accel1, target, turntabl
 
 | 函数 | 参数 | 行为 |
 |---|---|---|
-| `turntable_align(uint8_t task)` | 位置号 2/3 | 抓前预备位：张爪 + 抬到抓取位上方，不下探。task=1 什么都不做 |
-| `turntable_grab(uint8_t task)` | 位置号 1/2/3 | 下探 → 夹 → 抬起搬走 → 等 1s → 松爪 |
+| `turntable_grab(uint8_t task)` | 位置号 1/2/3 | 每个位置一整套动作：张爪 →（p2/p3 先抬到预备位）→ 下探 → 夹 → 抬起搬走 → 松爪。p1 不需要预备位 |
 | `place_ring(uint8_t ring_no)` | 靶号 1~3 | 分派到 `place_ring1/2/3`，把夹着的块放到对应色环 |
 | `pick_ring(uint8_t ring_no)` | 靶号 1~3 | 分派到 `pick_ring1/2/3`，从色环把块拿起来放到物块平台 |
 | `stack_block(uint8_t task)` | 靶号 1~3 | 码垛，叠到那一摞上面（当前规则不用） |
 | `arm_to_recog(float tt)` | 圆台角，第一轮 200 / 第二轮 278 | 退回识别位：先 `-50` 缩杆再 `60` 伸到识别位，升降 0。相机装在爪子上，不回位看不到料盘 |
 | `arm_home(void)` | — | 上电复位：张爪 + 圆台回 77.4°。升降和推杆不动（要人工摆） |
-| `arm_reset(void)` | — | 收尾：等开关 → 张爪 → `move_all(0, ..., 68.4)` → 平台回 20° → 开 IMU 中断 → `while(1)` 停机 |
+| `arm_reset(void)` | — | 收尾：等开关 → 张爪 → `move_all(0, ..., 68.4)` → 平台回 28° → 开 IMU 中断 → `while(1)` 停机 |
 | `wait_vision_reply(uint8_t message, uint16_t time)` | opcode / 时间（当前没用） | 发单字节 opcode，死等回帧，收到就返回，不判内容 |
 | `solve_block_offset(uint8_t task_choose, float distance, uint8_t color)` | 0x01 转盘 / 0x02 码垛；块高 mm；颜色 | 由回帧像素算车要走的位移，写全局 `direct_x` / `direct_y` |
 | `solve_ring_offset(uint8_t res_choice)` | 0x01 粗定标 640×480 / 0x02 精定标 1920×1080 | 由环心像素算位移，写 `direct_x` / `direct_y` |
 | `ring_of_color(uint8_t color)` | 颜色号 1~6 | 反查它第一轮被放到几号环，返回靶号 1~3 |
 
-抓取位标定表在 `app.c` 第 55~56 行：`GRAB_POS_X/Y = {328,124,495} / {100,400,413}`，
+圆台抓取只有一个入口：`grab_at_position(pos)` → `turntable_grab(pos)`。
+2026-12-03 把原来的 `turntable_pick`（p1 抓取）和 `turntable_align`（p2/p3 预备位）并进了
+`turntable_grab`，预备位现在是 p2/p3 分支的第一句 `move_all(..., 0, ..., 180/220)`。
+预备位和下探这两句都是完整 `move_all`，会把推杆/升降/圆台三个目标全发一遍 ——
+第二句的圆台角必须和第一句相同，不同的话云台会先转到第一个角再转到第二个角。
+
+抓取位标定表在 `app.c` 第 54~55 行：`GRAB_POS_X/Y = {328,124,495} / {100,400,413}`，
 容差 `GRAB_POS_TOL`（35 px）。这三个点同时用来推比例尺（三块在 r=100 mm 的圆上），
 所以改点必须三点一起重标。
 
