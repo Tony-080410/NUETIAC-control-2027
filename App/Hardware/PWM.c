@@ -136,7 +136,7 @@ void gripper_set_angle(float target, float time) {
     delay_ms1(30);
 }
 
-void gripper_close(void) { gripper_set_angle(5.0f, 1300); }
+void gripper_close(void) { gripper_set_angle(8.0f, 1300); }
 
 void gripper_open(void) { gripper_set_angle(60.0f, 300); }
 
@@ -156,11 +156,11 @@ void block_platform_set_angle(float target, float time) {
 
 void block_platform_set_slot(int pos) {
     if (pos == 0x01) {
-        block_platform_set_angle(20.0f, 300);
+        block_platform_set_angle(28.0f, 300);
     } else if (pos == 0x02) {
-        block_platform_set_angle(20.0f + 119.0f, 300);
+        block_platform_set_angle(28.0f + 119.0f, 300);
     } else if (pos == 0x03) {
-        block_platform_set_angle(20.0f + 119.0f + 117.0f, 300);
+        block_platform_set_angle(28.0f + 119.0f + 117.0f, 300);
     }
 }
 
