@@ -51,8 +51,8 @@ void turntable_grab(uint8_t task); // 圆盘位置拿物块，识别到物块静
 void wait_vision_reply(uint8_t message, uint16_t time);
 void arm_reset(void);
 
-static const int GRAB_POS_X[3] = {328, 124, 495};
-static const int GRAB_POS_Y[3] = {100, 400, 413};
+static const int GRAB_POS_X[3] = {290, 124, 470};
+static const int GRAB_POS_Y[3] = {60, 400, 325};
 #define GRAB_POS_TOL 35 /* 块心离位置中心的容差(px)。0.461mm/px → 约 16mm，间距 371~384px */
 
 /* 问一次"颜色 c 的物块看到没、停稳没"。
