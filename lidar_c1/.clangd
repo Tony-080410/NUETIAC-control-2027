@@ -1,0 +1,8 @@
+# lidar_c1 是 PC 端 C++ 工程，用自己 build/ 下的编译数据库。
+# 仓库根 .clangd 指向 build/Debug（arm-none-eabi 交叉编译），那套 -I 和系统头
+# 对这里完全无效，会导致找不到 sl_lidar.h 之类的头文件。
+CompileFlags:
+  CompilationDatabase: build
+  Remove:
+    - -isystem
+    - /usr/lib/arm-none-eabi/include
