@@ -110,7 +110,10 @@ inline float compute_cluster_width_mm(
     return std::sqrt(max_d2);
 }
 
-// 拟合圆柱圆心：先用已知半径弧面中位数补偿得稳定初值，再用带阻尼鲁棒固定半径圆拟合微调
+// 拟合圆柱圆心：
+// 1) 无死算的弧面切向/径向中位数补偿得到 2~N 点均稳定的初值；
+// 2) 当点数 >= 4 时，基于激光射线无偏测距模型 + Huber 鲁棒损失 + 自适应阻尼 LM 微调；
+// 3) 用弧面背面约束 dot(C - S, u) > 0 与圆心-质心距离包络 |C - S| <= 1.35R 保证收敛与安全。
 void fit_cylinder_center(
     const std::vector<ScanPoint>& pts,
     const std::vector<size_t>&    indices,
@@ -128,30 +131,29 @@ void fit_cylinder_center(
         return;
     }
 
-    // 1) 沿视线方向做已知半径的弧面中位数补偿（2 点到 300 点全稳定不发散）
-    float ux = sx / s_dist;
-    float uy = sy / s_dist;
-    float vx = -uy;
-    float vy =  ux;
+    // 1) 沿视线方向做已知半径的弧面中位数补偿（切向与径向均取中位数，抗单点毛刺且消除恒零死算）
+    const float ux = sx / s_dist;
+    const float uy = sy / s_dist;
+    const float vx = -uy;
+    const float vy =  ux;
 
+    const size_t n = indices.size();
     std::vector<float> v_vals;
-    v_vals.reserve(indices.size());
-    double sum_v = 0.0;
-    for (size_t k = 0; k < indices.size(); ++k) {
+    v_vals.reserve(n);
+    for (size_t k = 0; k < n; ++k) {
         const ScanPoint& p = pts[indices[k]];
-        float v = p.x_mm * vx + p.y_mm * vy;
-        v_vals.push_back(v);
-        sum_v += v;
+        v_vals.push_back(p.x_mm * vx + p.y_mm * vy);
     }
-    float v_mean = static_cast<float>(sum_v / static_cast<double>(indices.size()));
+
+    std::vector<float> v_sorted = v_vals;
+    const float v_ref = median_of(v_sorted);
 
     std::vector<float> d_estimates;
-    d_estimates.reserve(indices.size());
-    for (size_t k = 0; k < indices.size(); ++k) {
+    d_estimates.reserve(n);
+    for (size_t k = 0; k < n; ++k) {
         const ScanPoint& p = pts[indices[k]];
         float u_i = p.x_mm * ux + p.y_mm * uy;
-        float dv  = v_vals[k] - v_mean;
-        float abs_dv = std::fabs(dv);
+        float abs_dv = std::fabs(v_vals[k] - v_ref);
         float radial_offset = 0.0f;
         if (abs_dv < radius_mm) {
             radial_offset = std::sqrt(radius_mm * radius_mm - abs_dv * abs_dv);
@@ -159,63 +161,181 @@ void fit_cylinder_center(
         d_estimates.push_back(u_i + radial_offset);
     }
 
-    float d_center = median_of(d_estimates);
-    float cx0 = d_center * ux + v_mean * vx;
-    float cy0 = d_center * uy + v_mean * vy;
+    const float d_center = median_of(d_estimates);
+    float cx0 = d_center * ux + v_ref * vx;
+    float cy0 = d_center * uy + v_ref * vy;
+    // 保证初值位于弧面背离雷达一侧
+    if ((cx0 - sx) * ux + (cy0 - sy) * uy <= 0.0f) {
+        cx0 = sx + radius_mm * ux;
+        cy0 = sy + radius_mm * uy;
+    }
 
-    // 2) 当点数 >= 4（例如多圈叠加弧面）时，用带 Huber 权重的固定半径阻尼高斯-牛顿微调圆心
-    //    限制最大偏离初值 <= radius_mm，保证极端共线点云也绝不发散
+    // 2) 当点数 >= 4 时，用激光射线无偏测距模型 + 自适应阻尼 Levenberg-Marquardt 精确拟合圆心
+    //    说明：激光测距噪声主要沿射线方向分布，最小化射线前表面测距残差可消除小半径高噪声下的内缩偏置
     float cx = cx0;
     float cy = cy0;
-    if (indices.size() >= 4) {
-        const float huber_delta = 15.0f; // mm，抑制偶发边缘噪声点
-        const float lambda      = 2.0f;  // LM 阻尼项，防止近线性短弧漂移
-
-        for (int iter = 0; iter < 5; ++iter) {
-            double h00 = lambda, h01 = 0.0, h11 = lambda;
-            double g0 = 0.0, g1 = 0.0;
-
-            for (size_t k = 0; k < indices.size(); ++k) {
-                const ScanPoint& p = pts[indices[k]];
-                float dx = cx - p.x_mm;
-                float dy = cy - p.y_mm;
-                float dist = std::sqrt(dx * dx + dy * dy);
-                if (dist < 1e-3f) continue;
-
-                float err = dist - radius_mm; // 残差 r_i = |C - P_i| - R
-                float abs_err = std::fabs(err);
-                float w = (abs_err <= huber_delta) ? 1.0f : (huber_delta / abs_err);
-
-                float jx = dx / dist;
-                float jy = dy / dist;
-
-                h00 += w * jx * jx;
-                h01 += w * jx * jy;
-                h11 += w * jy * jy;
-                g0  += w * jx * err;
-                g1  += w * jy * err;
-            }
-
-            double det = h00 * h11 - h01 * h01;
-            if (std::fabs(det) < 1e-9) break;
-
-            float step_x = static_cast<float>(-(h11 * g0 - h01 * g1) / det);
-            float step_y = static_cast<float>(-(-h01 * g0 + h00 * g1) / det);
-
-            cx += step_x;
-            cy += step_y;
-
-            if (step_x * step_x + step_y * step_y < 0.04f) {
-                break; // 收敛 (< 0.2mm)
+    if (n >= 4) {
+        struct RaySample {
+            float dx;
+            float dy;
+            float r;
+        };
+        std::vector<RaySample> rays;
+        rays.reserve(n);
+        for (size_t k = 0; k < n; ++k) {
+            const ScanPoint& p = pts[indices[k]];
+            float r = std::sqrt(p.x_mm * p.x_mm + p.y_mm * p.y_mm);
+            if (r > 1e-3f) {
+                RaySample rs;
+                rs.dx = p.x_mm / r;
+                rs.dy = p.y_mm / r;
+                rs.r  = r;
+                rays.push_back(rs);
             }
         }
 
-        // 安全限幅：仅在微调合理范围内采纳拟合结果
-        float shift_x = cx - cx0;
-        float shift_y = cy - cy0;
-        if (shift_x * shift_x + shift_y * shift_y > radius_mm * radius_mm) {
-            cx = cx0;
-            cy = cy0;
+        if (rays.size() >= 4) {
+            const float huber_delta = (radius_mm * 0.35f > 15.0f) ? (radius_mm * 0.35f) : 15.0f;
+            const float h_max       = 0.97f * radius_mm; // 覆盖 +-76° 弧面并保证切线处梯度有界
+            const float s_min       = std::sqrt(radius_mm * radius_mm - h_max * h_max);
+
+            auto huber_cost = [huber_delta](double e) -> double {
+                double ae = std::fabs(e);
+                if (ae <= huber_delta) {
+                    return 0.5 * e * e;
+                }
+                return huber_delta * (ae - 0.5 * huber_delta);
+            };
+
+            auto huber_weight = [huber_delta](double e) -> double {
+                double ae = std::fabs(e);
+                return (ae <= huber_delta) ? 1.0 : (huber_delta / ae);
+            };
+
+            auto eval_system = [&](float eval_cx, float eval_cy,
+                                   double& h00, double& h01, double& h11,
+                                   double& g0, double& g1, bool need_deriv) -> double {
+                double total_cost = 0.0;
+                h00 = 0.0; h01 = 0.0; h11 = 0.0;
+                g0  = 0.0; g1  = 0.0;
+
+                for (size_t k = 0; k < rays.size(); ++k) {
+                    const RaySample& rs = rays[k];
+                    double b  = static_cast<double>(eval_cx) * rs.dx + static_cast<double>(eval_cy) * rs.dy;
+                    double tx = static_cast<double>(eval_cx) - b * rs.dx;
+                    double ty = static_cast<double>(eval_cy) - b * rs.dy;
+                    double h2 = tx * tx + ty * ty;
+                    double h  = std::sqrt(h2);
+
+                    if (h <= static_cast<double>(h_max)) {
+                        double s  = std::sqrt(static_cast<double>(radius_mm) * radius_mm - h2);
+                        double er = (b - s) - static_cast<double>(rs.r);
+                        total_cost += huber_cost(er);
+                        if (need_deriv) {
+                            double w  = huber_weight(er);
+                            double jx = rs.dx + tx / s;
+                            double jy = rs.dy + ty / s;
+                            h00 += w * jx * jx;
+                            h01 += w * jx * jy;
+                            h11 += w * jy * jy;
+                            g0  += w * jx * er;
+                            g1  += w * jy * er;
+                        }
+                    } else {
+                        // 超出安全切线范围：径向连续外推 + 横向拉回惩罚，将候选圆拉回覆盖该射线
+                        double er = (b - static_cast<double>(s_min)) - static_cast<double>(rs.r);
+                        double et = h - static_cast<double>(h_max);
+                        total_cost += huber_cost(er) + huber_cost(et);
+                        if (need_deriv) {
+                            double wr = huber_weight(er);
+                            h00 += wr * rs.dx * rs.dx;
+                            h01 += wr * rs.dx * rs.dy;
+                            h11 += wr * rs.dy * rs.dy;
+                            g0  += wr * rs.dx * er;
+                            g1  += wr * rs.dy * er;
+
+                            if (h > 1e-6) {
+                                double wt = huber_weight(et);
+                                double jx = tx / h;
+                                double jy = ty / h;
+                                h00 += wt * jx * jx;
+                                h01 += wt * jx * jy;
+                                h11 += wt * jy * jy;
+                                g0  += wt * jx * et;
+                                g1  += wt * jy * et;
+                            }
+                        }
+                    }
+                }
+                return total_cost;
+            };
+
+            double h00 = 0.0, h01 = 0.0, h11 = 0.0, g0 = 0.0, g1 = 0.0;
+            const double init_cost = eval_system(cx, cy, h00, h01, h11, g0, g1, true);
+            double cur_cost = init_cost;
+            double mu = 1e-2; // 无量纲相对阻尼系数，随 Hessian 对角尺度自动按点数 N 缩放
+            const float max_step = 0.5f * radius_mm;
+
+            for (int iter = 0; iter < 25; ++iter) {
+                double diag_scale = 0.5 * (h00 + h11);
+                if (diag_scale < 1.0) diag_scale = 1.0;
+                double damp = mu * diag_scale;
+
+                double a00 = h00 + damp;
+                double a11 = h11 + damp;
+                double det = a00 * a11 - h01 * h01;
+                if (std::fabs(det) < 1e-12) {
+                    mu *= 5.0;
+                    if (mu > 1e4) break;
+                    continue;
+                }
+
+                double step_x = -(a11 * g0 - h01 * g1) / det;
+                double step_y = -(-h01 * g0 + a00 * g1) / det;
+                double step_norm = std::sqrt(step_x * step_x + step_y * step_y);
+                if (step_norm > static_cast<double>(max_step)) {
+                    double scale = static_cast<double>(max_step) / step_norm;
+                    step_x *= scale;
+                    step_y *= scale;
+                    step_norm = static_cast<double>(max_step);
+                }
+
+                float try_cx = cx + static_cast<float>(step_x);
+                float try_cy = cy + static_cast<float>(step_y);
+                double dummy0, dummy1, dummy2, dummy3, dummy4;
+                double try_cost = eval_system(try_cx, try_cy, dummy0, dummy1, dummy2, dummy3, dummy4, false);
+
+                if (try_cost < cur_cost) {
+                    cx = try_cx;
+                    cy = try_cy;
+                    cur_cost = try_cost;
+                    mu = (mu * 0.3 > 1e-5) ? (mu * 0.3) : 1e-5;
+                    if (step_norm < 0.05) {
+                        break; // 收敛 (< 0.05mm)
+                    }
+                    eval_system(cx, cy, h00, h01, h11, g0, g1, true);
+                } else {
+                    mu *= 5.0;
+                    if (mu > 1e4) {
+                        break;
+                    }
+                }
+            }
+
+            // 物理几何约束校验：
+            // 1) 圆心必须位于可见弧面背离雷达一侧: dot(C - S, u) > 0
+            // 2) 无论遮挡比例多大，真圆心距弧面质心 S 的距离必 <= R，用 1.35R 包络取代对 C0 的误杀限幅
+            // 3) 最终目标代价不得劣于初值
+            float ds_x = cx - sx;
+            float ds_y = cy - sy;
+            float radial_proj = ds_x * ux + ds_y * uy;
+            float ds_norm2 = ds_x * ds_x + ds_y * ds_y;
+            float max_ds = 1.35f * radius_mm;
+
+            if (radial_proj <= 0.0f || ds_norm2 > max_ds * max_ds || cur_cost > init_cost) {
+                cx = cx0;
+                cy = cy0;
+            }
         }
     }
 
@@ -443,11 +563,19 @@ void cluster_front_180_points(
             fit_cylinder_center(front_points, cluster_indices, sx, sy, radius_mm, cx, cy);
         }
 
+        float center_angle_deg = std::atan2(cy, cx) * kRad2Deg;
+        if (std::fabs(center_angle_deg) > cfg.fov_half_deg) {
+            continue;
+        }
+        if (cfg.fov_half_deg <= 90.0f && cx < 0.0f) {
+            continue;
+        }
+
         CylinderCluster c;
         c.center_x_mm      = cx;
         c.center_y_mm      = cy;
         c.center_dist_mm   = std::sqrt(cx * cx + cy * cy);
-        c.center_angle_deg = std::atan2(cy, cx) * kRad2Deg;
+        c.center_angle_deg = center_angle_deg;
         c.surface_x_mm     = sx;
         c.surface_y_mm     = sy;
         c.width_mm         = width_mm;
