@@ -1,5 +1,8 @@
-Slamtec RPLIDAR Public SDK for C++
+Slamtec RPLIDAR Public SDK for C++（已裁剪：仅 Linux/ARM）
 ==================================
+
+> 2026-12-05 裁剪：删掉 `sdk/src/arch/win32`、`sdk/src/arch/macOS`，以及 sdkcommon.h / hal/thread.cpp /
+> hal/locker.h / hal/event.h / sdk/Makefile / mak_def.inc 里的 Windows/macOS 分支。
 
 Introduction
 ------------

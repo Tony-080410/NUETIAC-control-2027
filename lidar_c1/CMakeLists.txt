@@ -22,24 +22,14 @@ set(RPLIDAR_SDK_SRCS
 )
 
 if(WIN32)
-    list(APPEND RPLIDAR_SDK_SRCS
-        "${RPLIDAR_SDK_ROOT}/src/arch/win32/net_serial.cpp"
-        "${RPLIDAR_SDK_ROOT}/src/arch/win32/net_socket.cpp"
-        "${RPLIDAR_SDK_ROOT}/src/arch/win32/timer.cpp"
-    )
-elseif(APPLE)
-    list(APPEND RPLIDAR_SDK_SRCS
-        "${RPLIDAR_SDK_ROOT}/src/arch/macOS/net_serial.cpp"
-        "${RPLIDAR_SDK_ROOT}/src/arch/macOS/net_socket.cpp"
-        "${RPLIDAR_SDK_ROOT}/src/arch/macOS/timer.cpp"
-    )
-else()
-    list(APPEND RPLIDAR_SDK_SRCS
-        "${RPLIDAR_SDK_ROOT}/src/arch/linux/net_serial.cpp"
-        "${RPLIDAR_SDK_ROOT}/src/arch/linux/net_socket.cpp"
-        "${RPLIDAR_SDK_ROOT}/src/arch/linux/timer.cpp"
-    )
+    message(FATAL_ERROR "已裁掉 win32/macOS 平台实现，只能在 Linux/ARM 上编译")
 endif()
+
+list(APPEND RPLIDAR_SDK_SRCS
+    "${RPLIDAR_SDK_ROOT}/src/arch/linux/net_serial.cpp"
+    "${RPLIDAR_SDK_ROOT}/src/arch/linux/net_socket.cpp"
+    "${RPLIDAR_SDK_ROOT}/src/arch/linux/timer.cpp"
+)
 
 add_library(sl_lidar_sdk STATIC ${RPLIDAR_SDK_SRCS})
 target_include_directories(sl_lidar_sdk PUBLIC
@@ -50,11 +40,7 @@ target_include_directories(sl_lidar_sdk PRIVATE
     "${RPLIDAR_SDK_ROOT}/src/dataunpacker"
     "${RPLIDAR_SDK_ROOT}/src/dataunpacker/unpacker"
 )
-if(WIN32)
-    target_link_libraries(sl_lidar_sdk PUBLIC ws2_32 winmm)
-else()
-    target_link_libraries(sl_lidar_sdk PUBLIC pthread)
-endif()
+target_link_libraries(sl_lidar_sdk PUBLIC pthread)
 
 # 可直接供主工程链接的雷达前方 180° 聚类库（无 main 函数）
 add_library(lidar_c1_front_cluster STATIC
