@@ -35,14 +35,7 @@
 #include "sdkcommon.h"
 #include "hal/thread.h"
 
-#if defined(_WIN32)
-#include "arch/win32/winthread.hpp"
-#elif defined(_MACOS)
-#include "arch/macOS/thread.hpp"
-#elif defined(__GNUC__)
+// 只保留 Linux/ARM 线程实现，win32/macOS 分支已删
 #include "arch/linux/thread.hpp"
-#else
-#error no threading implemention found for this platform.
-#endif
 
 

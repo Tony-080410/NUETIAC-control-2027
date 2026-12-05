@@ -32,16 +32,8 @@
  *
  */
 
-#if defined(_WIN32)
-
-#include "arch/win32/arch_win32.h"
-#elif defined(_MACOS)
-#include "arch/macOS/arch_macOS.h"
-#elif defined(__GNUC__)
+// 只保留 Linux/ARM 实现，win32/macOS 分支已删
 #include "arch/linux/arch_linux.h"
-#else
-#error "unsupported target"
-#endif
 
 #include "hal/types.h"
 #include "hal/assert.h"

@@ -103,11 +103,8 @@ ifeq ($(BUILD_TARGET_ARCH),x86)
 CDEFS += -D_CPU_ENDIAN_SMALL
 endif
 
-ifeq ($(BUILD_TARGET_PLATFORM),Darwin)
-CDEFS += -D_MACOS
-else
+# 只保留 Linux/ARM 实现，win32/macOS 分支已删
 LD_LIBS += -lrt
-endif
 
 
 CDEFS += $(EXTRA_DEFS)
